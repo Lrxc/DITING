@@ -45,7 +45,7 @@ object OutboundProxySettingsStore {
                 port = preferences.getInt(KEY_OUTBOUND_PROXY_PORT, 7890),
                 username = decryptProxySecret(preferences.getString(KEY_OUTBOUND_PROXY_USERNAME, null)),
                 password = decryptProxySecret(preferences.getString(KEY_OUTBOUND_PROXY_PASSWORD, null)),
-                proxyAppPackages = readProxyAppPackages(preferences)
+                proxyAppPackages = readProxyAppPackages(preferences).filter { isInstalled(context, it) }
             )
             cachedConfig = config
             config
@@ -54,19 +54,23 @@ object OutboundProxySettingsStore {
 
     fun setOutboundProxyConfig(context: Context, config: OutboundProxyConfig) {
         synchronized(this) {
-            cachedConfig = config
+            val sanitized = config.withInstalledAppsOnly(context)
+            cachedConfig = sanitized
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .putBoolean(KEY_OUTBOUND_PROXY_ENABLED, config.enabled)
-                .putString(KEY_OUTBOUND_PROXY_PROTOCOL, config.protocol.storageValue)
-                .putString(KEY_OUTBOUND_PROXY_HOST, config.host)
-                .putInt(KEY_OUTBOUND_PROXY_PORT, config.port)
-                .putString(KEY_OUTBOUND_PROXY_USERNAME, encryptProxySecret(config.username))
-                .putString(KEY_OUTBOUND_PROXY_PASSWORD, encryptProxySecret(config.password))
-                .putStringSet(KEY_OUTBOUND_PROXY_APPS, config.proxyAppPackages.toSet())
+                .putBoolean(KEY_OUTBOUND_PROXY_ENABLED, sanitized.enabled)
+                .putString(KEY_OUTBOUND_PROXY_PROTOCOL, sanitized.protocol.storageValue)
+                .putString(KEY_OUTBOUND_PROXY_HOST, sanitized.host)
+                .putInt(KEY_OUTBOUND_PROXY_PORT, sanitized.port)
+                .putString(KEY_OUTBOUND_PROXY_USERNAME, encryptProxySecret(sanitized.username))
+                .putString(KEY_OUTBOUND_PROXY_PASSWORD, encryptProxySecret(sanitized.password))
+                .putStringSet(KEY_OUTBOUND_PROXY_APPS, sanitized.proxyAppPackages.toSet())
                 .remove(KEY_OUTBOUND_PROXY_APP_LEGACY)
                 .apply()
         }
     }
+
+    private fun isInstalled(context: Context, packageName: String): Boolean =
+        runCatching { context.packageManager.getApplicationInfo(packageName, 0) }.isSuccess
 
     fun resetOutboundProxy(context: Context) {
         synchronized(this) {

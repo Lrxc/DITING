@@ -249,7 +249,7 @@ fun OutboundProxySettingsScreen(
             )
             SettingsActionButton(
                 onClick = {
-                    val savedConfig = draft.copy(port = portText.toIntOrNull() ?: 0)
+                    val savedConfig = draft.copy(port = portText.toIntOrNull() ?: 0).withInstalledAppsOnly(context)
                     val error = if (savedConfig.enabled) savedConfig.validationError(context) else null
                     if (error != null) {
                         context.showToast(error, Toast.LENGTH_LONG)
@@ -310,7 +310,12 @@ fun OutboundProxyAppsScreen(onBack: () -> Unit, onSave: (List<String>) -> Unit) 
         onSortChanged = {},
         showSelectionActions = false,
         isDirty = selectedPackages != initialPackages,
-        onSave = { onSave(selectedPackages.sorted()) },
+        onSave = {
+            val packageManager = context.packageManager
+            onSave(selectedPackages.filter { packageName ->
+                runCatching { packageManager.getApplicationInfo(packageName, 0) }.isSuccess
+            }.sorted())
+        },
         onBack = onBack,
         singleSelect = false
     )

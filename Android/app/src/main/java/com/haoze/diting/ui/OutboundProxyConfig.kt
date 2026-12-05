@@ -34,12 +34,25 @@ data class OutboundProxyConfig(
         if (port !in 1..65535) return "代理端口必须在 1 到 65535 之间"
         if (proxyAppPackages.isEmpty()) return "请至少选择一个走代理的应用"
         if (context.packageName in proxyAppPackages) return "不能选择 DITING 自身"
-        val missing = proxyAppPackages.firstOrNull { packageName ->
-            runCatching { context.packageManager.getApplicationInfo(packageName, 0) }.isFailure
-        }
-        if (missing != null) return "所选应用中有已卸载的应用"
         if (username.toByteArray().size > 255 || password.toByteArray().size > 255) return "代理账号或密码过长"
         return null
+    }
+
+    /**
+     * Drops packages that are no longer installed.
+     *
+     * A stale entry used to abort saving with "所选应用中有已卸载的应用" while the
+     * app picker only lists installed apps, so the entry could never be
+     * de-selected — saving was blocked permanently. The stale package is now
+     * removed silently instead of being treated as a validation error.
+     */
+    fun withInstalledAppsOnly(context: Context): OutboundProxyConfig {
+        if (proxyAppPackages.isEmpty()) return this
+        val packageManager = context.packageManager
+        val installed = proxyAppPackages.filter { packageName ->
+            runCatching { packageManager.getApplicationInfo(packageName, 0) }.isSuccess
+        }
+        return if (installed.size == proxyAppPackages.size) this else copy(proxyAppPackages = installed)
     }
 
     fun toNativeJson(): String = JSONObject()
